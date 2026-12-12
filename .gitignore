@@ -1,0 +1,11 @@
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+
+# Third-party data sheets: keep local only (refer to README, section 12)
+Doc/*.pdf
+Doc/*.PDF
+
+# Local IDE settings (machine-specific paths)
+.vscode/

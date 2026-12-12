@@ -1,0 +1,6 @@
+/* PC stub for the screenshot tool. */
+#pragma once
+#include <assert.h>
+#include <stdlib.h>
+#define MALLOC_CAP_SPIRAM 0
+#define heap_caps_malloc(size, caps) malloc(size)
