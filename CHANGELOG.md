@@ -1,0 +1,29 @@
+# Changes
+
+The text follows ASD-STE100 (Simplified Technical English).
+
+## 1.0.0 (2026-12-14)
+
+First release.
+
+### Added
+
+- **Experimental build with PSRAM at 120 MHz** (`-120MHz_ex`). The panel refresh rate is 61 Hz.
+  The render time is approximately 30 % shorter. The firmware can crash when the temperature
+  changes by approximately 20 °C after the start. The log shows the version `1.0.0-120MHz_ex`.
+- **CI pipeline.** Each push builds the two builds and runs the UART parser test.
+  A tag `v*` makes a GitHub release with the two builds.
+- **Lost frame counter.** With `DEBUG_MESSAGES` 1, the log shows the number of lost panel frames.
+- **[INTERFACE.md](INTERFACE.md)**: the specification of the vehicle data interface.
+
+### Changed
+
+- **ESP-IDF 6.2** (v6.2-beta1). The build uses ESP-IDF 6.2.0 or later.
+- **Pixel clock 23 MHz (56 Hz) in the normal build.** At 25 MHz with PSRAM at 80 MHz, the panel
+  lost one frame each 10 s. The 120 MHz build keeps 25 MHz (61 Hz).
+
+### Fixed
+
+- **Image tears.** The flush gave the full frame to the panel driver. The driver then wrote 768 KB
+  from the cache back to PSRAM with the interrupts off, and the bounce buffer copy was late.
+  The flush now gives one line. The bounce buffer reads through the cache and needs no write-back.

@@ -1,0 +1,15 @@
+# Experimental build: octal PSRAM at 120 MHz. Use it with sdkconfig.defaults (README, "Build the 120 MHz variant").
+#
+# - ESP-IDF marks octal PSRAM at 120 MHz as experimental. The timing is tuned one time at start.
+#   A temperature change of approximately 20 °C after the start can cause random crashes.
+# - Flash and PSRAM share the MSPI core clock (240 MHz). ESP-IDF has no timing table for flash at 80 MHz
+#   with PSRAM at 120 MHz. Thus the flash also runs at 120 MHz.
+# - The board flash (Puya PY25Q128HA) is rated 104 MHz. The code runs from PSRAM.
+#   Thus the firmware reads the flash only at start.
+# - ESP-IDF permits the temperature compensation (SPIRAM_TIMING_TUNING_POINT_VIA_TEMPERATURE_SENSOR)
+#   only with GigaDevice or XMC flash. Do not set it on this board: the start stops.
+CONFIG_IDF_EXPERIMENTAL_FEATURES=y
+CONFIG_SPIRAM_SPEED_120M=y
+CONFIG_ESPTOOLPY_FLASHFREQ_120M=y
+CONFIG_SPI_FLASH_HPM_ENA=y
+CONFIG_SPI_FLASH_HPM_DC_DISABLE=y

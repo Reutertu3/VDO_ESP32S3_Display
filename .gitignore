@@ -1,4 +1,5 @@
 build/
+build-*/
 managed_components/
 sdkconfig
 sdkconfig.old
@@ -9,3 +10,4 @@ Doc/*.PDF
 
 # Local IDE settings (machine-specific paths)
 .vscode/
+.cache/

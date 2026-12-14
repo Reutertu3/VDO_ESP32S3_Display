@@ -24,4 +24,8 @@ uint32_t display_frame_count(void);
  * Use it to calculate the render time without the wait time. */
 int64_t display_flush_wait_us(void);
 
+/* Return the number of panel frames that were lost since start. A lost frame shows as a tear.
+ * The cause is too little PSRAM bandwidth for the bounce buffer (refer to LCD_PIXEL_CLOCK_HZ). */
+uint32_t display_lost_frames(void);
+
 #endif /* DISPLAY_H */

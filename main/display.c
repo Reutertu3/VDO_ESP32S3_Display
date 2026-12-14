@@ -35,11 +35,22 @@ static SemaphoreHandle_t s_frame_sem;   /* Given by the panel interrupt at each 
 static volatile uint32_t s_frame_count;
 static volatile int64_t s_flush_wait_us;  /* Total time that the flush waited for the panel. */
 static int64_t s_signal_start_us;         /* Time when the panel signals started. */
+static volatile uint32_t s_lost_frames;   /* Panel frames that the bounce buffer did not complete. */
 
 /* Panel interrupt: the panel started a new frame. The old frame buffer is now free. */
 static bool IRAM_ATTR on_frame_start(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t *event, void *ctx)
 {
     BaseType_t task_woken = pdFALSE;
+
+    /* A frame period of more than 1.5 frames shows a lost panel frame: the bounce buffer copy
+     * was too late, and the driver restarted the panel DMA at VSYNC. The image then tears. */
+    static int64_t last_us;
+    int64_t now_us = esp_timer_get_time();
+    if (last_us != 0 && now_us - last_us > LCD_FRAME_US * 3 / 2) {
+        s_lost_frames++;
+    }
+    last_us = now_us;
+
     xSemaphoreGiveFromISR(s_frame_sem, &task_woken);
     return task_woken == pdTRUE;
 }
@@ -50,8 +61,12 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *colo
      * frame must do work: show the buffer. */
     if (lv_disp_flush_is_last(drv)) {
         /* color_map is a frame buffer of the driver. Thus the driver does not copy data.
-         * It only selects this buffer for the next panel frame. */
-        esp_lcd_panel_draw_bitmap(s_panel, 0, 0, LCD_H_RES, LCD_V_RES, color_map);
+         * It only selects this buffer for the next panel frame.
+         * Give only one line: the driver writes the cache back for the lines of the call, with
+         * the interrupts off. A full frame (768 KB) stops the bounce buffer interrupt for too long.
+         * The panel then loses a frame, and the image tears. The bounce buffer reads through
+         * the same cache. Thus it does not need the write-back. */
+        esp_lcd_panel_draw_bitmap(s_panel, 0, 0, LCD_H_RES, 1, color_map);
 
         /* Remove an old signal. Then wait for the frame that uses the new buffer.
          * Do these steps in this sequence: if the frame starts between the two steps,
@@ -78,6 +93,11 @@ uint32_t display_frame_count(void)
 int64_t display_flush_wait_us(void)
 {
     return s_flush_wait_us;
+}
+
+uint32_t display_lost_frames(void)
+{
+    return s_lost_frames;
 }
 
 void display_init(void)
@@ -156,10 +176,8 @@ void display_init(void)
     disp_drv.direct_mode = true;
     lv_disp_drv_register(&disp_drv);
 
-    ESP_LOGI(TAG, "Panel %dx%d, PCLK %d MHz, refresh rate %d Hz", LCD_H_RES, LCD_V_RES,
-             LCD_PIXEL_CLOCK_HZ / 1000000,
-             LCD_PIXEL_CLOCK_HZ / ((LCD_H_RES + LCD_HSYNC_BACK_PORCH + LCD_HSYNC_FRONT_PORCH + LCD_HSYNC_PULSE_WIDTH) *
-                                   (LCD_V_RES + LCD_VSYNC_BACK_PORCH + LCD_VSYNC_FRONT_PORCH + LCD_VSYNC_PULSE_WIDTH)));
+    ESP_LOGI(TAG, "Panel %dx%d, PCLK %d MHz, refresh rate %.1f Hz, PSRAM %d MHz", LCD_H_RES, LCD_V_RES,
+             LCD_PIXEL_CLOCK_HZ / 1000000, 1e6 / LCD_FRAME_US, CONFIG_SPIRAM_SPEED);
 }
 
 /* ST7262 power-on sequence (data sheet 4.4, T2): the backlight must come on

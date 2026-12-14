@@ -62,9 +62,10 @@ static void ui_task(void *arg)
             uint32_t count = total - log_frames;
             ESP_LOGI(TAG, "%.1f FPS", (float)count * 1e6f / (float)(now_us - log_us));
             /* Render time = LVGL time per frame without the wait for the panel.
-             * It must stay below one panel frame (16.4 ms at 61 Hz). */
-            ESP_LOGD(TAG, "Render time: average %.2f ms, maximum %.2f ms",
-                     count ? (float)render_sum_us / (float)count / 1000.0f : 0.0f, (float)render_max_us / 1000.0f);
+             * It must stay below one panel frame (LCD_FRAME_US). Lost panel frames must not increase. */
+            ESP_LOGD(TAG, "Render time: average %.2f ms, maximum %.2f ms. Lost panel frames: %lu",
+                     count ? (float)render_sum_us / (float)count / 1000.0f : 0.0f, (float)render_max_us / 1000.0f,
+                     (unsigned long)display_lost_frames());
             log_frames = total;
             log_us = now_us;
             render_sum_us = 0;

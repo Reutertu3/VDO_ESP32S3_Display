@@ -8,11 +8,13 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#include "sdkconfig.h"
+
 /* ---------------------------------------------------------------------------
  * RGB panel timing.
  *
  * Panel refresh rate = PCLK / ((H_RES + HBP + HFP + HPW) * (V_RES + VBP + VFP + VPW))
- *                    = 25 MHz / (820 * 500) = 61 Hz.
+ *                    = PCLK / (820 * 500)
  * The UI cannot show more frames than the panel refresh rate.
  *
  * ST7262 data sheet limits: PCLK 23 ... 27 MHz (typical 25 MHz).
@@ -20,10 +22,19 @@
  * The ST7262 counts the pulse width as part of the back porch: typical 816 x 496.
  * The ESP32 counts them separately. These values give 820 x 500. This is in the limits.
  *
- * If the image drifts, flickers or shows a horizontal shift, decrease LCD_PIXEL_CLOCK_HZ.
- * 23 MHz (56 Hz) is the data sheet minimum. Values below 23 MHz are not in the specification.
+ * The panel reads each frame from PSRAM. LVGL uses the same PSRAM. If the PSRAM bandwidth
+ * is too low, the bounce buffer copy is late, the panel loses a frame and the image tears.
+ * Test on the board (DEBUG_MESSAGES 1, demo mode, 60 s): "Lost panel frames" must not increase
+ * after the first log line. The start (static layer, backlight off) can lose some frames.
+ * - PSRAM 80 MHz (normal build):        25 MHz loses 1 frame each 10 s. 23 MHz loses none.
+ * - PSRAM 120 MHz (-120MHz_ex build):   25 MHz loses none.
+ * 23 MHz (56 Hz) is the data sheet minimum. Do not use values below 23 MHz.
  * ------------------------------------------------------------------------- */
-#define LCD_PIXEL_CLOCK_HZ      (25 * 1000 * 1000)
+#if CONFIG_SPIRAM_SPEED >= 120
+#define LCD_PIXEL_CLOCK_HZ      (25 * 1000 * 1000)  /* 61 Hz */
+#else
+#define LCD_PIXEL_CLOCK_HZ      (23 * 1000 * 1000)  /* 56 Hz */
+#endif
 #define LCD_H_RES               800
 #define LCD_V_RES               480
 #define LCD_HSYNC_BACK_PORCH    8
@@ -33,9 +44,16 @@
 #define LCD_VSYNC_FRONT_PORCH   8
 #define LCD_VSYNC_PULSE_WIDTH   4
 
+/* Duration of one panel frame in microseconds. Calculated: do not change. */
+#define LCD_FRAME_US            ((int64_t)(LCD_H_RES + LCD_HSYNC_BACK_PORCH + LCD_HSYNC_FRONT_PORCH + LCD_HSYNC_PULSE_WIDTH) * \
+                                 (LCD_V_RES + LCD_VSYNC_BACK_PORCH + LCD_VSYNC_FRONT_PORCH + LCD_VSYNC_PULSE_WIDTH) * \
+                                 1000000 / LCD_PIXEL_CLOCK_HZ)
+
 /* Bounce buffer height in display lines. The bounce buffer is in internal RAM.
  * The bounce buffer lets the panel use a higher PCLK. It uses CPU time on core 0.
- * The value must divide LCD_V_RES with no remainder. Set 0 to disable the bounce buffer. */
+ * The value must divide LCD_V_RES with no remainder. Set 0 to disable the bounce buffer.
+ * Test on the board at PSRAM 80 MHz, PCLK 25 MHz: 10, 16 and 40 lines lose many more frames
+ * than 20. 24 and 30 are not better than 20. */
 #define LCD_BOUNCE_BUFFER_LINES 20
 
 #define LCD_BK_LIGHT_ON_LEVEL   1

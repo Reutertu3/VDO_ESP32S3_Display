@@ -26,7 +26,7 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.0.1
+    version: 6.2.0
   lvgl/lvgl:
     component_hash: 948bff879a345149b83065535bbc4a026ce9f47498a22881e432a264b9098015
     dependencies: []
@@ -38,6 +38,6 @@ direct_dependencies:
 - espressif/esp_lcd_touch_gt911
 - idf
 - lvgl/lvgl
-manifest_hash: 93324f4cd97df4055e2e55094a9e43796c8156eb6c94e1e59f5e4114479e02a8
+manifest_hash: 79561f260d016312615e66e71a7cfbff70c831ccec934aab71bdb9c56b4e5e59
 target: esp32s3
 version: 3.0.0
