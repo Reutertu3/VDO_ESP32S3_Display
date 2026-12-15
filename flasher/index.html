@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VDO Dashboard web flasher</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root { color-scheme: dark; --accent: #ff6700; }
+  body { font: 16px/1.5 system-ui, sans-serif; background: #111; color: #eee; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
+  .sub { color: #999; margin-top: 0; }
+  label.build { display: block; border: 1px solid #333; border-radius: 8px; padding: 0.75rem 1rem; margin: 0.5rem 0; cursor: pointer; }
+  label.build:has(input:checked) { border-color: var(--accent); }
+  label.build small { display: block; color: #aaa; margin-left: 1.6rem; }
+  .warn { border-left: 4px solid #e0a000; background: #2a2200; padding: 0.5rem 1rem; margin: 1rem 0; }
+  .warn[hidden] { display: none; }
+  esp-web-install-button { display: block; margin: 1.5rem 0; --esp-tools-button-color: var(--accent); }
+  ol { padding-left: 1.2rem; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<h1>VDO Dashboard web flasher</h1>
+<p class="sub">Board JC8048W550 (ESP32-S3). Latest release: <span id="version">…</span></p>
+
+<label class="build"><input type="radio" name="build" value="normal/manifest.json" checked>
+  <b>Normal build</b> (PSRAM 80 MHz)
+  <small>Use this build in the vehicle.</small></label>
+<label class="build"><input type="radio" name="build" value="psram120/manifest.json">
+  <b>-120MHz_ex build</b> (PSRAM 120 MHz)
+  <small>Experimental. Shorter render time, pixel clock 20 MHz.</small></label>
+
+<p class="warn" id="warn" hidden>
+  <b>Warning:</b> The <code>-120MHz_ex</code> build is experimental. Espressif does not support octal PSRAM at 120 MHz
+  for this board. A temperature change of approximately 20 °C after the start can cause random crashes.
+  Do not use this build in the vehicle.
+</p>
+
+<esp-web-install-button id="install" manifest="normal/manifest.json">
+  <span slot="unsupported">Your browser cannot write to a serial port. Use Chrome or Edge on a computer.</span>
+  <span slot="not-allowed">The page must use HTTPS.</span>
+</esp-web-install-button>
+
+<ol>
+  <li>Connect the board to the computer with a USB cable.</li>
+  <li>Select a build. Then click <b>Connect</b> and select the serial port of the board.</li>
+  <li>Click <b>Install</b>. A full installation erases the colour calibration.</li>
+  <li>After the installation, push the reset button of the board, or disconnect and connect the cable.</li>
+</ol>
+
+<p>Release notes and zip files: <a href="https://github.com/Reutertu3/VDO_ESP32S3_Display/releases/latest">GitHub releases</a>.</p>
+
+<script>
+  const button = document.getElementById('install');
+  const warn = document.getElementById('warn');
+  for (const radio of document.querySelectorAll('input[name=build]')) {
+    radio.addEventListener('change', () => {
+      button.manifest = radio.value;
+      button.setAttribute('manifest', radio.value);
+      warn.hidden = !radio.value.startsWith('psram120');
+    });
+  }
+  fetch('normal/manifest.json')
+    .then(r => r.json())
+    .then(m => { document.getElementById('version').textContent = m.version; })
+    .catch(() => { document.getElementById('version').textContent = 'no firmware on this page'; });
+</script>
+</body>
+</html>

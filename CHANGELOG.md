@@ -2,6 +2,13 @@
 
 The text follows ASD-STE100 (Simplified Technical English).
 
+## Unreleased
+
+### Added
+
+- **Web flasher** on GitHub Pages: select the normal build or the `-120MHz_ex` build of the latest release
+  and write it to the board from Chrome or Edge. The workflow `pages.yml` publishes it.
+
 ## 1.1.0 (2026-12-15)
 
 ### Added

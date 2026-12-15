@@ -437,6 +437,15 @@ flowchart LR
 | `firmware` | Builds the two builds in the container `espressif/idf:v6.2-beta1`. A compiler warning in `main/` stops the job. |
 | `release` | Only for a tag `v*`. Makes a GitHub release with the two zip files and the section of the version from [CHANGELOG.md](CHANGELOG.md). |
 
+The workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs after each successful run of **Firmware**.
+It publishes the [web flasher](https://reutertu3.github.io/VDO_ESP32S3_Display/) on GitHub Pages
+with the two builds of the latest release (refer to 8.7).
+GitHub sends release files without CORS headers, thus the browser cannot read them from the release directly.
+The workflow copies `vdo-dashboard-full.bin` of each build to the Pages site and writes a manifest for each build.
+
+> [!NOTE]
+> Before the first run, set **Settings, Pages, Source** to **GitHub Actions** in the repository.
+
 Each zip file contains:
 
 | File | Content |
@@ -561,6 +570,23 @@ The tool runs the real dashboard code with LVGL on a PC.
 
 ### 8.7 Flash a release
 
+#### 8.7.1 With the web flasher
+
+**Requirements:** Chrome or Edge on a computer. Other browsers cannot write to a serial port.
+
+1. Connect the board to the computer with a USB cable.
+2. Open the [web flasher](https://reutertu3.github.io/VDO_ESP32S3_Display/).
+3. Select the build. Use the normal build for the vehicle.
+4. Click **Connect** and select the serial port of the board.
+5. Click **Install**.
+6. Push the reset button of the board, or disconnect and connect the cable.
+
+> [!NOTE]
+> The full installation writes the flash from address `0x0` to the end of the application.
+> This also erases the NVS partition, thus the colour calibration goes back to the neutral values.
+
+#### 8.7.2 With esptool
+
 **Requirements:** `esptool` (in ESP-IDF, or `pip install esptool`).
 
 1. Download the zip file from the [releases](https://github.com/Reutertu3/VDO_ESP32S3_Display/releases). Use the normal build for the vehicle.
@@ -626,7 +652,9 @@ All tuning values are in [`main/config.h`](main/config.h).
 ```text
 .
 ├── .github/workflows/
-│   └── firmware.yml        CI: parser test, two builds, release
+│   ├── firmware.yml        CI: parser test, two builds, release
+│   └── pages.yml           Web flasher on GitHub Pages
+├── flasher/index.html      Web flasher page (ESP Web Tools)
 ├── main/
 │   ├── main.c              Start sequence and UI loop
 │   ├── config.h            Pins and tuning values
