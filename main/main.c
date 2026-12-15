@@ -9,6 +9,7 @@
 #include "display.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "infomenu.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
@@ -75,7 +76,7 @@ static void ui_task(void *arg)
 }
 
 /* Log tags of this firmware. DEBUG_MESSAGES sets these tags to the debug level. */
-static const char *const LOG_TAGS[] = { "main", "display", "dashboard", "serialdata", "touch" };
+static const char *const LOG_TAGS[] = { "main", "display", "dashboard", "serialdata", "touch", "infomenu" };
 
 void app_main(void)
 {
@@ -85,6 +86,7 @@ void app_main(void)
     display_init();      /* On core 0: the panel interrupt then runs on core 0. */
     dashboard_create();
     touch_init();
+    infomenu_init();
     serialdata_start();
     xTaskCreatePinnedToCore(ui_task, "ui", UI_TASK_STACK, NULL, UI_TASK_PRIORITY, NULL, UI_TASK_CORE);
 }

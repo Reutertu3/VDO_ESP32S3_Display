@@ -112,10 +112,10 @@ jobs:
 
           ### Two builds
 
-          | File | PSRAM | Panel | Use |
-          |:-----|:------|:------|:----|
-          | `vdo-dashboard-vX.Y.Z.zip` | 80 MHz | 56 Hz | Normal operation in the vehicle. |
-          | `vdo-dashboard-vX.Y.Z-120MHz_ex.zip` | 120 MHz | 61 Hz | Experimental. |
+          | File | PSRAM | Use |
+          |:-----|:------|:----|
+          | `vdo-dashboard-vX.Y.Z.zip` | 80 MHz | Normal operation in the vehicle. |
+          | `vdo-dashboard-vX.Y.Z-120MHz_ex.zip` | 120 MHz | Experimental. Shorter render time. |
 
           > [!WARNING]
           > The `-120MHz_ex` build is **experimental**. Espressif does not support octal PSRAM at 120 MHz

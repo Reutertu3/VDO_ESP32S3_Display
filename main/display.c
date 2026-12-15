@@ -116,7 +116,6 @@ void display_init(void)
         .data_width = 16,
         .num_fbs = 2,
         .bounce_buffer_size_px = LCD_BOUNCE_BUFFER_LINES * LCD_H_RES,
-        .dma_burst_size = 64,
         .clk_src = LCD_CLK_SRC_DEFAULT,
         .disp_gpio_num = PIN_NUM_DISP_EN,
         .pclk_gpio_num = PIN_NUM_PCLK,

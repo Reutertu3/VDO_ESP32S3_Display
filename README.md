@@ -9,7 +9,7 @@
 ![ESP32-S3](https://img.shields.io/badge/MCU-ESP32--S3-E7352C?logo=espressif&logoColor=white)
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-v6.2-E7352C?logo=espressif&logoColor=white)
 ![LVGL](https://img.shields.io/badge/LVGL-8.3.11-343839)
-![Display](https://img.shields.io/badge/display-800%C3%97480%20%40%2056%E2%80%9361%20Hz-ff6700)
+![Display](https://img.shields.io/badge/display-800%C3%97480%20%40%2042%20Hz-ff6700)
 ![Docs](https://img.shields.io/badge/docs-ASD--STE100-blue)
 ![License](https://img.shields.io/badge/license-Apache%202.0-green)
 
@@ -64,7 +64,8 @@ The vehicle data comes in as ASCII lines on a UART. Refer to [INTERFACE.md](INTE
 - ⚡ **Static layer.** The firmware draws the dials one time at start. During operation, LVGL draws only the needles.
 - 🧵 **Two cores.** Core 1 runs only the UI. Core 0 runs the UART, the touch and the display interrupt.
 - 🛡️ **Safe input.** The UART parser rejects bad numbers, values out of range and lines with a wrong checksum.
-- 🚀 **Two builds.** A normal build (56 Hz), and an experimental build with PSRAM at 120 MHz (61 Hz).
+- 🚀 **Two builds.** A normal build, and an experimental build with PSRAM at 120 MHz (30 % shorter render time).
+- ℹ️ **Information menu.** Touch and hold the screen (not a button) for 1 s. The menu shows the firmware, the display and the vehicle data link.
 - 🔍 **Debug messages.** One switch enables the frame rate, the render time and the lost frames on the USB-C log.
 
 > [!NOTE]
@@ -82,10 +83,27 @@ The screenshots come from the real firmware code. The tool [`tools/screenshots/b
 | <img src="docs/images/screen_main.png" alt="Main screen" width="400"> | <img src="docs/images/screen_main_gps_wait.png" alt="Main screen without GPS fix" width="400"> |
 | Speedometer. Push **Monitor** to open the secondary screen. | Without a GPS fix, a spinner and the text "Warten auf Satelliten..." show. |
 
-| Secondary screen |
-|:----------------:|
-| <img src="docs/images/screen_secondary.png" alt="Secondary screen" width="600"> |
-| Coolant temperature, battery voltage and oil temperature. Push **Main** to go back. |
+| Secondary screen | Information menu |
+|:----------------:|:----------------:|
+| <img src="docs/images/screen_secondary.png" alt="Secondary screen" width="400"> | <img src="docs/images/screen_info.png" alt="Information menu" width="400"> |
+| Coolant temperature, battery voltage and oil temperature. Push **Main** to go back. | Touch and hold a screen (not a button) for 1 s. Push **Close** to go back. |
+
+The information menu shows:
+
+| Item | Content |
+|:-----|:--------|
+| Firmware | Version, build date and time. `-120MHz_ex` shows the experimental build. |
+| ESP-IDF | ESP-IDF version of the build |
+| Display, PSRAM | Resolution, pixel clock, refresh rate, PSRAM clock |
+| Free memory | Free internal RAM and free PSRAM |
+| Uptime | Time since the start |
+| Lost panel frames | Refer to [5.3](#53-frame-rate-and-psram-bandwidth) |
+| Vehicle data | `Demo mode`, `No data received`, `No data for N s` (more than 2 s), or `Connected, last line N ms ago` |
+| Lines | Accepted and rejected UART lines since the start |
+| Speed … Battery | The last valid values (refer to [INTERFACE.md](INTERFACE.md)) |
+
+While the menu is open, the dashboard stops: the needles and the GPS spinner do not move. LVGL then draws only the menu.
+The menu updates its values two times per second.
 
 ```mermaid
 stateDiagram-v2
@@ -93,6 +111,11 @@ stateDiagram-v2
     [*] --> Main: Start
     Main --> Secondary: Push "Monitor"
     Secondary --> Main: Push "Main"
+    Main --> Info: Hold 1 s
+    Secondary --> Info: Hold 1 s
+    Info --> Main: Push "Close" (opened on Main)
+    Info --> Secondary: Push "Close" (opened on Secondary)
+    Info: Information menu (dashboard stopped)
     state Main {
         direction LR
         NoFix: No GPS fix (spinner)
@@ -198,7 +221,7 @@ flowchart LR
     uart -- "serialdata_get()<br/>spinlock" --> ui
     touch -- "one 32-bit word" --> ui
     isr -- "frame start<br/>semaphore" --> ui
-    ui -- "frame buffer" --> panel[("RGB panel<br/>56 / 61 Hz")]
+    ui -- "frame buffer" --> panel[("RGB panel<br/>41.7 Hz")]
 ```
 
 | Core | Task or interrupt | Function |
@@ -219,14 +242,14 @@ The firmware uses these steps to get the panel refresh rate:
 5. LVGL draws directly into one of two frame buffers in PSRAM (**direct mode**).
 6. At the end of a frame, the firmware selects the new buffer. Then it waits for the next panel frame.
    Thus LVGL never writes into the buffer that the panel shows.
-7. A bounce buffer in internal RAM supplies the panel. An interrupt fills it from PSRAM, 20 lines at a time.
+7. A bounce buffer in internal RAM supplies the panel. An interrupt fills it from PSRAM, 10 lines at a time.
 
 ```mermaid
 flowchart LR
     static[("Static layer<br/>PSRAM")] -- "background copy" --> lvgl["LVGL<br/>core 1"]
     lvgl -- "changed areas" --> fb0[("Frame buffer A<br/>PSRAM, 768 KB")]
     lvgl -. "next frame" .-> fb1[("Frame buffer B<br/>PSRAM, 768 KB")]
-    fb0 -- "interrupt, core 0<br/>20 lines" --> bb["Bounce buffer<br/>internal RAM"]
+    fb0 -- "interrupt, core 0<br/>10 lines" --> bb["Bounce buffer<br/>internal RAM"]
     fb1 -.-> bb
     bb -- "GDMA" --> panel["ST7262 panel"]
 ```
@@ -253,14 +276,13 @@ The panel refresh rate is the maximum frame rate:
 
 ```text
 refresh rate = PCLK / ((800 + HBP + HFP + HPW) × (480 + VBP + VFP + VPW))
-             = PCLK / (820 × 500)
-             = 56.1 Hz at 23 MHz (normal build)
-             = 61.0 Hz at 25 MHz (-120MHz_ex build)
+             = 18 MHz / ((800 + 40 + 20 + 4) × (480 + 8 + 8 + 4))
+             = 18 MHz / (864 × 500)
+             = 41.7 Hz (one frame each 24 ms)
 ```
 
 The panel and LVGL use the same PSRAM. The panel reads 768 KB in each frame. LVGL reads and writes the changed areas.
-If LVGL uses too much bandwidth, the bounce buffer copy is late. The driver then restarts the panel at the next VSYNC.
-The panel loses one frame, and the image tears.
+If the bounce buffer copy is late, the panel shows wrong lines for one frame: the image tears.
 
 ```mermaid
 flowchart TD
@@ -269,38 +291,43 @@ flowchart TD
     C --> D{"PSRAM bandwidth<br/>sufficient?"}
     D -- "yes" --> E["Bounce buffer on time"]
     D -- "no" --> F["Bounce buffer late"]
-    F --> G["Driver restarts at VSYNC"]
-    G --> H["Lost frame = tear"]
+    F --> H["Wrong lines for one frame = tear"]
     E --> I["Clean frame"]
 ```
 
-Two settings prevent lost frames:
+The panel settings are the same as in [DoorMoji](https://github.com/Reutertu3/DoorMoji), which runs on the same board with no tearing:
 
-- **One-line flush.** The flush gives one line to `esp_lcd_panel_draw_bitmap`, not the full frame.
-  With a full frame, the driver writes 768 KB from the cache back to PSRAM with the interrupts off.
-  The bounce buffer reads through the same cache and does not need this write-back.
-- **Pixel clock for the PSRAM speed.** At PSRAM 80 MHz, PCLK 25 MHz loses one frame each 10 s. PCLK 23 MHz loses none.
-  At PSRAM 120 MHz, PCLK 25 MHz loses none. [`main/config.h`](main/config.h) selects the PCLK from `CONFIG_SPIRAM_SPEED`.
+| Setting | Value | Why |
+|:--------|:------|:----|
+| Pixel clock | 18 MHz | The panel reads less data each second. More PSRAM bandwidth stays free for LVGL. |
+| Horizontal porches | back 40, front 20 | Longer line blanking: more time for the DMA between two lines. |
+| Bounce buffer | 10 lines | Short interrupts on core 0 |
+| `CONFIG_LCD_RGB_RESTART_IN_VSYNC` | not set | With this option, the driver restarts the DMA at each VSYNC. A late VSYNC interrupt then shifts the image. Without it, the driver restarts the DMA only after a desync. |
+| Flush | one line | The flush gives one line to `esp_lcd_panel_draw_bitmap`, not the full frame. With a full frame, the driver writes 768 KB from the cache back to PSRAM with the interrupts off. The bounce buffer reads through the same cache and does not need this write-back. |
 
-The log shows the frame rate each 5 seconds, for example `I (12345) main: 56.1 FPS`.
+Version 1.0.0 used 23 MHz or 25 MHz, porches of 8 and 8, a bounce buffer of 20 lines and a DMA restart at each VSYNC.
+The image tore on the board, but the counters in the log did not show it.
+
+The log shows the frame rate each 5 seconds, for example `I (12345) main: 41.7 FPS`.
 With `DEBUG_MESSAGES` 1, it also shows the render time and the lost panel frames (refer to [8.4](#84-get-debug-messages)).
+A lost panel frame is a frame that the driver had to restart. The counter does not find all tears.
+Thus look at the panel after each change of the panel settings.
 
 > [!NOTE]
 > When no needle moves, the frame rate decreases. This is correct. LVGL does not draw a frame that has no change.
 
 ### 5.4 Panel timing against the ST7262 data sheet
 
-| Parameter | Data sheet | Normal build | `-120MHz_ex` build | Result |
-|:----------|:-----------|:-------------|:-------------------|:------:|
-| Pixel clock | 23 … 27 MHz (typical 25) | 23 MHz | 25 MHz | ✅ |
-| Horizontal period | typical 816, maximum 896 PCLK | 820 PCLK | 820 PCLK | ✅ |
-| Vertical period | typical 496, maximum 504 lines | 500 lines | 500 lines | ✅ |
-| HSYNC, VSYNC polarity | active low | active low | active low | ✅ |
-| DE polarity | active high | active high | active high | ✅ |
-| Backlight after signal start | 250 ms or more | 250 ms or more | 250 ms or more | ✅ |
+| Parameter | Data sheet | Firmware | Result |
+|:----------|:-----------|:---------|:------:|
+| Pixel clock | 23 … 27 MHz (typical 25) | 18 MHz | ⚠️ Below the range. The panel shows a correct image (test on the board, also in DoorMoji). |
+| Horizontal period | typical 816, maximum 896 PCLK | 864 PCLK | ✅ |
+| Vertical period | typical 496, maximum 504 lines | 500 lines | ✅ |
+| HSYNC, VSYNC polarity | active low | active low | ✅ |
+| DE polarity | active high | active high | ✅ |
+| Backlight after signal start | 250 ms or more | 250 ms or more | ✅ |
 
 The ST7262 counts the sync pulse as part of the back porch. The ESP32-S3 counts them separately.
-Thus the firmware periods are 4 clocks longer than the typical values. They are in the limits.
 
 ---
 
@@ -311,33 +338,25 @@ Each release has two builds. The source code is the same. The file [`sdkconfig.p
 | Item | Normal build | `-120MHz_ex` build |
 |:-----|:-------------|:-------------------|
 | Release file | `vdo-dashboard-vX.Y.Z.zip` | `vdo-dashboard-vX.Y.Z-120MHz_ex.zip` |
-| Version in the log | `1.0.0` | `1.0.0-120MHz_ex` |
+| Version in the log and the menu | `1.1.0` | `1.1.0-120MHz_ex` |
 | PSRAM clock | 80 MHz | 120 MHz (experimental in ESP-IDF) |
 | Flash clock | 80 MHz | 120 MHz (above the 104 MHz rating) |
-| Pixel clock | 23 MHz | 25 MHz |
-| Panel refresh rate | 56.1 Hz | 61.0 Hz |
+| Panel refresh rate | 41.7 Hz | 41.7 Hz |
 | Use | **Operation in the vehicle** | Tests, stable temperature |
 
 ### 6.1 Measurements
 
-Measured on the board in demo mode, 120 s, ESP-IDF v6.2-beta1, `DEBUG_MESSAGES` 1:
+Measured on the board in demo mode, 60 s, ESP-IDF v6.2-beta1, `DEBUG_MESSAGES` 1:
 
 | Measurement | Normal build | `-120MHz_ex` build |
 |:------------|-------------:|-------------------:|
-| Render time, average | 7.5 to 9.9 ms | 5.1 to 7.1 ms |
-| Render time, maximum (after start) | 16.3 ms | 11.4 ms |
-| Lost panel frames after start | 0 | 0 |
-| Frame rate with moving needles | 56.1 FPS | 61.0 FPS |
+| Render time, average | 6.7 to 9.2 ms | 4.9 to 6.9 ms |
+| Render time, maximum (after start) | 14.0 ms | 11.0 ms |
+| Lost panel frames | 0 | 0 |
+| Frame rate with moving needles | 41.7 FPS | 41.7 FPS |
 
-Lost panel frames before the fixes of 1.0.0 (PSRAM 80 MHz, 60 s):
-
-| Setting | Lost frames in 60 s |
-|:--------|--------------------:|
-| PCLK 25 MHz, bounce buffer 10, 16 or 40 lines | more than 40 |
-| PCLK 25 MHz, bounce buffer 24 lines | 6 |
-| PCLK 25 MHz, bounce buffer 20 lines | 6 |
-| PCLK 25 MHz, bounce buffer 30 lines | 1 |
-| **PCLK 23 MHz, bounce buffer 20 lines** | **0** |
+The render time must stay below one panel frame (24 ms). The `-120MHz_ex` build has more margin.
+Both builds use the same panel settings (refer to [5.3](#53-frame-rate-and-psram-bandwidth)).
 
 ### 6.2 Why the 120 MHz build is experimental
 
@@ -430,7 +449,7 @@ Each zip file contains:
    ```sh
    idf.py -B build-psram120 -p /dev/ttyUSB0 flash monitor
    ```
-4. Make sure that the log shows `App version: 1.0.0-120MHz_ex` and `PSRAM 120 MHz`.
+4. Make sure that the log shows `App version: 1.1.0-120MHz_ex` and `PSRAM 120 MHz`.
 
 ### 8.3 Connect the vehicle data
 
@@ -451,12 +470,13 @@ The debug messages show:
 - Touch press and release, with the position.
 - Screen changes.
 - Each 5 seconds: the render time and the lost panel frames, for example
-  `main: Render time: average 7.50 ms, maximum 16.33 ms. Lost panel frames: 3`.
+  `main: Render time: average 7.50 ms, maximum 12.60 ms. Lost panel frames: 0`.
+- Opening and closing of the information menu.
 
 The render time is the LVGL time for one frame, without the wait for the panel.
-It must stay below one panel frame (17.8 ms at 56 Hz, 16.4 ms at 61 Hz).
-The number of lost panel frames must not increase after the first log line.
-The start can lose some frames: the backlight is off at that time.
+It must stay below one panel frame (24 ms at 41.7 Hz).
+The number of lost panel frames must not increase.
+The information menu also shows the lost panel frames and the vehicle data link, without a new build.
 
 1. Open [`main/config.h`](main/config.h).
 2. Set `DEBUG_MESSAGES` to `1`.
@@ -526,11 +546,13 @@ All tuning values are in [`main/config.h`](main/config.h).
 
 | Value | Default | Function |
 |:------|:--------|:---------|
-| `LCD_PIXEL_CLOCK_HZ` | 23 MHz (PSRAM 80 MHz), 25 MHz (PSRAM 120 MHz) | Pixel clock. It sets the refresh rate. ST7262 limits: 23 … 27 MHz. |
-| `LCD_*_PORCH`, `LCD_*_PULSE_WIDTH` | 8, 8, 4 | Panel timing (refer to [5.4](#54-panel-timing-against-the-st7262-data-sheet)). |
-| `LCD_BOUNCE_BUFFER_LINES` | 20 | Bounce buffer height. `0` disables the bounce buffer. Refer to [6.1](#61-measurements) before you change it. |
+| `LCD_PIXEL_CLOCK_HZ` | 18 MHz | Pixel clock. It sets the refresh rate. Refer to [5.3](#53-frame-rate-and-psram-bandwidth) before you change it. |
+| `LCD_HSYNC_*` | back 40, front 20, pulse 4 | Horizontal panel timing (refer to [5.4](#54-panel-timing-against-the-st7262-data-sheet)). |
+| `LCD_VSYNC_*` | back 8, front 8, pulse 4 | Vertical panel timing |
+| `LCD_BOUNCE_BUFFER_LINES` | 10 | Bounce buffer height. Do not set `0`. |
 | `NEEDLE_SMOOTHING_S` | 0.12 s | Needle filter time constant. A larger value gives a slower needle. |
 | `TOUCH_POLL_MS` | 15 ms | Touch read interval. |
+| `TOUCH_LONG_PRESS_MS` | 1000 ms | Touch hold time that opens the information menu. |
 | `SERIAL_UART_NUM`, `SERIAL_BAUD_RATE` | 1, 115200 | Vehicle data UART. |
 | `SERIAL_PIN_RX`, `SERIAL_PIN_TX` | 17, −1 | Vehicle data pins. −1 = no pin. |
 | `SERIAL_DEMO_MODE` | 1 | `1` makes test data. `0` reads the UART. |
@@ -542,7 +564,8 @@ All tuning values are in [`main/config.h`](main/config.h).
 
 | Problem | Possible cause | Corrective action |
 |:--------|:---------------|:------------------|
-| The image tears or shows a horizontal shift for one frame. | The PSRAM bandwidth is too low for the pixel clock. | Set `DEBUG_MESSAGES` to `1`. Read "Lost panel frames". If it increases, decrease `LCD_PIXEL_CLOCK_HZ`. Do not go below 23 MHz. |
+| The image tears or shows a horizontal shift for one frame. | The PSRAM bandwidth is too low for the pixel clock. | Make sure that the panel settings agree with [5.3](#53-frame-rate-and-psram-bandwidth). Decrease `LCD_PIXEL_CLOCK_HZ` in steps of 1 MHz. Look at the panel after each step. |
+| The needles do not move. | The information menu is open, or no data comes in. | Push **Close**. Then touch and hold the screen for 1 s and read "Vehicle data" in the menu. |
 | The `-120MHz_ex` build crashes or restarts. | The temperature changed after the start. | Use the normal build. |
 | The display stays dark. | The backlight level is wrong. | Change `LCD_BK_LIGHT_ON_LEVEL`. |
 | The needles do not move with vehicle data. | No valid data comes in. | Refer to [INTERFACE.md, 10](INTERFACE.md#10-diagnosis). |
@@ -565,6 +588,7 @@ All tuning values are in [`main/config.h`](main/config.h).
 │   ├── dashboard.c/.h      Screens, static layer, needles
 │   ├── serialdata.c/.h     UART task, line parser, shared vehicle data
 │   ├── touch.c/.h          GT911 driver and LVGL input device
+│   ├── infomenu.c/.h       Information menu (touch and hold)
 │   └── ui/                 Fonts and icons from EEZ Studio
 ├── test/
 │   └── test_serialdata.c   PC test for the UART parser

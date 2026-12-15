@@ -110,6 +110,7 @@ int serialdata_parse_line(char *line, vehicle_data_t *data)
 #include "config.h"
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -119,6 +120,7 @@ static const char *TAG = "serialdata";
 #define UART_RX_BUFFER 1024
 
 static vehicle_data_t s_data;
+static serialdata_stats_t s_stats = { .demo = SERIAL_DEMO_MODE };
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
 void serialdata_get(vehicle_data_t *out)
@@ -128,12 +130,35 @@ void serialdata_get(vehicle_data_t *out)
     taskEXIT_CRITICAL(&s_lock);
 }
 
+void serialdata_get_stats(serialdata_stats_t *out)
+{
+    taskENTER_CRITICAL(&s_lock);
+    *out = s_stats;
+    taskEXIT_CRITICAL(&s_lock);
+}
+
 static void publish(const vehicle_data_t *data)
 {
     taskENTER_CRITICAL(&s_lock);
     s_data = *data;
     taskEXIT_CRITICAL(&s_lock);
 }
+
+#if !SERIAL_DEMO_MODE
+/* Count one received line. Call it from the UART task only. */
+static void count_line(bool accepted)
+{
+    int64_t now_us = esp_timer_get_time();
+    taskENTER_CRITICAL(&s_lock);
+    if (accepted) {
+        s_stats.lines_accepted++;
+        s_stats.last_accepted_us = now_us;
+    } else {
+        s_stats.lines_rejected++;
+    }
+    taskEXIT_CRITICAL(&s_lock);
+}
+#endif
 
 #if SERIAL_DEMO_MODE
 /* Test data: all needles move slowly from minimum to maximum and back. */
@@ -194,12 +219,15 @@ static void serial_task(void *arg)
             line[len] = '\0';
             if (overflow) {
                 ESP_LOGD(TAG, "Rejected: line longer than %d characters", LINE_MAX_LEN - 1);
+                count_line(false);
             } else if (len > 0) {
                 ESP_LOGD(TAG, "RX: %s", line);
                 if (serialdata_parse_line(line, &data) > 0) {
                     publish(&data);
+                    count_line(true);
                 } else {
                     ESP_LOGD(TAG, "Rejected: wrong checksum or no valid value");
+                    count_line(false);
                 }
             }
             len = 0;

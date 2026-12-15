@@ -6,6 +6,8 @@
 
 #include "config.h"
 #include "dashboard.h"
+#include "display.h"
+#include "infomenu.h"
 #include "lvgl.h"
 #include "serialdata.h"
 
@@ -16,6 +18,17 @@ static lv_color_t s_frame[LCD_H_RES * LCD_V_RES];
 void serialdata_get(vehicle_data_t *out)
 {
     *out = s_data;
+}
+
+/* Typical link state for the information menu. */
+void serialdata_get_stats(serialdata_stats_t *out)
+{
+    *out = (serialdata_stats_t){ .lines_accepted = 18342, .lines_rejected = 3, .last_accepted_us = 3723000000 - 80000 };
+}
+
+uint32_t display_lost_frames(void)
+{
+    return 0;
 }
 
 static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_map)
@@ -91,6 +104,11 @@ int main(int argc, char **argv)
     push_screen_button();
     render();
     snprintf(path, sizeof(path), "%s/screen_secondary.ppm", dir);
+    save(path);
+
+    infomenu_open();
+    render();
+    snprintf(path, sizeof(path), "%s/screen_info.ppm", dir);
     save(path);
     return 0;
 }

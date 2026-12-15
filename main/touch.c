@@ -86,5 +86,6 @@ void touch_init(void)
     lv_indev_drv_init(&indev_drv);
     indev_drv.type = LV_INDEV_TYPE_POINTER;
     indev_drv.read_cb = lvgl_read_cb;
+    indev_drv.long_press_time = TOUCH_LONG_PRESS_MS;
     lv_indev_drv_register(&indev_drv);
 }

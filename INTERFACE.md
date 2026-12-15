@@ -41,7 +41,7 @@ flowchart LR
         line --> parse["Parser<br/>checksum, keys, ranges"]
         parse --> store[("vehicle_data_t<br/>last valid values")]
     end
-    store -- "serialdata_get()" --> ui["UI task, core 1<br/>needle filter, 56 / 61 Hz"]
+    store -- "serialdata_get()" --> ui["UI task, core 1<br/>needle filter, 41.7 Hz"]
 ```
 
 ---
@@ -222,9 +222,9 @@ sequenceDiagram
     participant D as Panel
     S->>P: SPD=50,GPS=1\n
     P->>P: Check, store
-    loop Each panel frame (17.8 ms / 16.4 ms)
+    loop Each panel frame (24 ms)
         U->>P: serialdata_get()
-        U->>U: Move the needle 13 % to the target
+        U->>U: Move the needle 18 % to the target
         U->>D: Draw the changed area
     end
     S->>P: SPD=52\n (100 ms later)
@@ -292,6 +292,18 @@ for speed in range(0, 111):
 ---
 
 ## 10 Diagnosis
+
+To see the link state without a new build, touch and hold the screen for 1 s.
+The information menu shows "Vehicle data" and the number of accepted and rejected lines:
+
+| Menu text | Meaning |
+|:----------|:--------|
+| `Demo mode (SERIAL_DEMO_MODE 1)` | The UART is not used. Set `SERIAL_DEMO_MODE` to `0`. |
+| `No data received (UART1, IO17)` | No valid line since the start. |
+| `No data for N s` | The last valid line came more than 2 s ago. |
+| `Connected, last line N ms ago` | The link operates. |
+
+For more detail, use the debug messages:
 
 1. Set `DEBUG_MESSAGES` to `1` in [`main/config.h`](main/config.h).
 2. Build and flash the firmware (refer to [README.md, 8.1](README.md#81-build-and-flash-the-firmware)).

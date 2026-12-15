@@ -31,9 +31,9 @@ CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
 CONFIG_ESP32S3_DATA_CACHE_64KB=y
 CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 
-# RGB panel: restart the DMA at each VSYNC. This prevents a permanent image shift
-# if PSRAM bandwidth is too low for a short time.
-CONFIG_LCD_RGB_RESTART_IN_VSYNC=y
+# RGB panel: do not set CONFIG_LCD_RGB_RESTART_IN_VSYNC. Without it, the driver restarts the
+# DMA only after a desync. With it, the driver restarts the DMA at each VSYNC. A late VSYNC
+# interrupt then shifts the image for one frame. DoorMoji uses the same setting.
 
 # LVGL
 CONFIG_LV_COLOR_DEPTH_16=y

@@ -71,6 +71,7 @@ static lv_obj_t *s_screen_main;
 static lv_obj_t *s_screen_secondary;
 static lv_obj_t *s_gps_spinner;
 static lv_obj_t *s_gps_label;
+static bool s_paused;
 
 static const gauge_spec_t SPEEDOMETER = {
     .x = 30, .y = 4, .size = 472, .min = 0, .max = 110, .angle_range = 270, .rotation = 135,
@@ -243,6 +244,18 @@ static lv_obj_t *create_screen(void)
     return screen;
 }
 
+/* The spinner has its own animation. To stop it, delete the spinner. To start it, make it again. */
+static void create_gps_spinner(lv_obj_t *screen)
+{
+    s_gps_spinner = lv_spinner_create(screen, 1000, 60);
+    lv_obj_set_pos(s_gps_spinner, 670, 29);
+    lv_obj_set_size(s_gps_spinner, 80, 80);
+    lv_obj_set_style_arc_color(s_gps_spinner, COLOR_ACCENT, LV_PART_INDICATOR);
+    if (s_data.gps_fix) {
+        lv_obj_add_flag(s_gps_spinner, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static lv_obj_t *create_main_screen(lv_coord_t *pivot_size, lv_color_t *pivot_color)
 {
     lv_obj_t *screen = create_screen();
@@ -267,10 +280,7 @@ static lv_obj_t *create_main_screen(lv_coord_t *pivot_size, lv_color_t *pivot_co
     create_needle_objects(&s_needles[NEEDLE_SPEED], screen, &SPEEDOMETER, *pivot_size, *pivot_color);
     create_button(screen, "Monitor", &s_screen_secondary);
 
-    s_gps_spinner = lv_spinner_create(screen, 1000, 60);
-    lv_obj_set_pos(s_gps_spinner, 670, 29);
-    lv_obj_set_size(s_gps_spinner, 80, 80);
-    lv_obj_set_style_arc_color(s_gps_spinner, COLOR_ACCENT, LV_PART_INDICATOR);
+    create_gps_spinner(screen);
 
     s_gps_label = lv_label_create(screen);
     lv_obj_set_pos(s_gps_label, 675, 115);
@@ -374,6 +384,9 @@ static void set_hidden(lv_obj_t *obj, bool hidden)
 
 void dashboard_update(float dt_s)
 {
+    if (s_paused) {
+        return;
+    }
     serialdata_get(&s_data);
 
     /* First-order low-pass filter. It is correct for all frame rates. */
@@ -384,4 +397,24 @@ void dashboard_update(float dt_s)
 
     set_hidden(s_gps_spinner, s_data.gps_fix);
     set_hidden(s_gps_label, s_data.gps_fix);
+}
+
+void dashboard_set_paused(bool paused)
+{
+    if (paused == s_paused) {
+        return;
+    }
+    s_paused = paused;
+    if (paused) {
+        lv_obj_del(s_gps_spinner);
+    } else {
+        create_gps_spinner(s_screen_main);
+    }
+    ESP_LOGD(TAG, "%s", paused ? "Paused" : "Resumed");
+}
+
+void dashboard_on_long_press(lv_event_cb_t cb)
+{
+    lv_obj_add_event_cb(s_screen_main, cb, LV_EVENT_LONG_PRESSED, NULL);
+    lv_obj_add_event_cb(s_screen_secondary, cb, LV_EVENT_LONG_PRESSED, NULL);
 }
