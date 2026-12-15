@@ -6,6 +6,7 @@
 
 [![Firmware](https://github.com/Reutertu3/VDO_ESP32S3_Display/actions/workflows/firmware.yml/badge.svg)](https://github.com/Reutertu3/VDO_ESP32S3_Display/actions/workflows/firmware.yml)
 [![Release](https://img.shields.io/github/v/release/Reutertu3/VDO_ESP32S3_Display)](https://github.com/Reutertu3/VDO_ESP32S3_Display/releases/latest)
+[![Web flasher](https://img.shields.io/badge/web%20flasher-install-ff6700?logo=googlechrome&logoColor=white)](https://reutertu3.github.io/VDO_ESP32S3_Display/)
 ![ESP32-S3](https://img.shields.io/badge/MCU-ESP32--S3-E7352C?logo=espressif&logoColor=white)
 ![ESP-IDF](https://img.shields.io/badge/ESP--IDF-v6.2-E7352C?logo=espressif&logoColor=white)
 ![LVGL](https://img.shields.io/badge/LVGL-8.3.11-343839)
@@ -14,6 +15,9 @@
 ![License](https://img.shields.io/badge/license-Apache%202.0-green)
 
 <img src="docs/images/screen_main.png" alt="Main screen: speedometer at 87 km/h" width="720">
+
+**[Web flasher](https://reutertu3.github.io/VDO_ESP32S3_Display/)**: write the latest release to the board from Chrome or Edge.
+Refer to [8.7.1](#871-with-the-web-flasher).
 
 </div>
 
