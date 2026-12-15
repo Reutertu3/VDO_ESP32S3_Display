@@ -25,7 +25,7 @@ jobs:
   host-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || github.ref }}
       - name: UART parser test
@@ -55,7 +55,7 @@ jobs:
       VARIANT: ${{ matrix.variant }}
       SUFFIX: ${{ matrix.suffix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || github.ref }}
 
@@ -80,7 +80,7 @@ jobs:
           cp merged-binary.bin "../dist/$name/vdo-dashboard-full.bin"
           cd ../dist && python3 -m zipfile -c "$name.zip" "$name"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: firmware${{ matrix.variant && '-' }}${{ matrix.variant }}
           path: dist/*.zip
@@ -90,11 +90,11 @@ jobs:
     if: inputs.tag != '' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: firmware*
           merge-multiple: true
