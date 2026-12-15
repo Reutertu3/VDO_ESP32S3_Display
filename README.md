@@ -40,6 +40,7 @@ Other documents:
 | Document | Content |
 |:---------|:--------|
 | [INTERFACE.md](INTERFACE.md) | Vehicle data interface: UART, line format, fields, checksum, parser rules |
+| [GRAPHICS.md](GRAPHICS.md) | Graphics pipeline: why the display runs smoothly, measurements, how to examine the display |
 | [CHANGELOG.md](CHANGELOG.md) | Changes of each release |
 
 ---
@@ -328,6 +329,7 @@ flowchart TD
     E --> I["Clean frame"]
 ```
 
+The full history and the measurements are in [GRAPHICS.md](GRAPHICS.md).
 The panel settings are the same as in [DoorMoji](https://github.com/Reutertu3/DoorMoji), which runs on the same board with no tearing:
 
 | Setting | Value | Why |
@@ -644,6 +646,7 @@ All tuning values are in [`main/config.h`](main/config.h).
 ├── sdkconfig.defaults      All ESP-IDF and LVGL settings
 ├── sdkconfig.psram120      Settings of the 120 MHz build
 ├── INTERFACE.md            Vehicle data interface
+├── GRAPHICS.md             Graphics pipeline and smooth display
 ├── CHANGELOG.md            Changes of each release
 ├── LICENSE                 Apache License 2.0
 └── CMakeLists.txt          Project and firmware version
