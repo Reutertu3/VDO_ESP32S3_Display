@@ -14,7 +14,8 @@
  * RGB panel timing.
  *
  * Panel refresh rate = PCLK / ((H_RES + HBP + HFP + HPW) * (V_RES + VBP + VFP + VPW))
- *                    = 18 MHz / (864 * 500) = 41.7 Hz.
+ *                    = PCLK / (864 * 500)
+ *                    = 41.7 Hz at 18 MHz (normal build), 46.3 Hz at 20 MHz (-120MHz_ex build).
  * The UI cannot show more frames than the panel refresh rate.
  *
  * These values are the same as in DoorMoji (github.com/Reutertu3/DoorMoji), which runs on the
@@ -23,9 +24,14 @@
  * tore on the board.
  * The ST7262 data sheet gives PCLK 23 ... 27 MHz. 18 MHz is below this range, but the panel
  * shows a correct image (test on the board, also in DoorMoji).
+ * PSRAM at 120 MHz has more bandwidth. Thus the -120MHz_ex build tries 20 MHz.
  * If the image drifts, flickers or tears, decrease LCD_PIXEL_CLOCK_HZ.
  * ------------------------------------------------------------------------- */
+#if CONFIG_SPIRAM_SPEED >= 120
+#define LCD_PIXEL_CLOCK_HZ      (20 * 1000 * 1000)
+#else
 #define LCD_PIXEL_CLOCK_HZ      (18 * 1000 * 1000)
+#endif
 #define LCD_H_RES               800
 #define LCD_V_RES               480
 #define LCD_HSYNC_BACK_PORCH    40

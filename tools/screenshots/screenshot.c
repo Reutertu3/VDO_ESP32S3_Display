@@ -4,6 +4,7 @@
  */
 #include <stdio.h>
 
+#include "calib.h"
 #include "config.h"
 #include "dashboard.h"
 #include "display.h"
@@ -25,6 +26,12 @@ void serialdata_get_stats(serialdata_stats_t *out)
 {
     *out = (serialdata_stats_t){ .lines_accepted = 18342, .lines_rejected = 3, .last_accepted_us = 3723000000 - 80000 };
 }
+
+/* The screenshots show the original colours: no conversion. */
+static calib_t s_calib = CALIB_NEUTRAL;
+calib_t calib_get(void) { return s_calib; }
+void calib_apply(const calib_t *c) { s_calib = *c; }
+void calib_save(void) { }
 
 uint32_t display_lost_frames(void)
 {
@@ -109,6 +116,11 @@ int main(int argc, char **argv)
     infomenu_open();
     render();
     snprintf(path, sizeof(path), "%s/screen_info.ppm", dir);
+    save(path);
+
+    infomenu_show_colour();
+    render();
+    snprintf(path, sizeof(path), "%s/screen_colour.ppm", dir);
     save(path);
     return 0;
 }

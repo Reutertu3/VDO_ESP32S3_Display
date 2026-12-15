@@ -4,6 +4,7 @@
  * Core 0: app_main (start only), UART task, touch task, LCD bounce buffer interrupt.
  * Core 1: UI task. Only this task calls LVGL after the start.
  */
+#include "calib.h"
 #include "config.h"
 #include "dashboard.h"
 #include "display.h"
@@ -76,7 +77,7 @@ static void ui_task(void *arg)
 }
 
 /* Log tags of this firmware. DEBUG_MESSAGES sets these tags to the debug level. */
-static const char *const LOG_TAGS[] = { "main", "display", "dashboard", "serialdata", "touch", "infomenu" };
+static const char *const LOG_TAGS[] = { "main", "display", "dashboard", "serialdata", "touch", "infomenu", "calib" };
 
 void app_main(void)
 {
@@ -84,6 +85,7 @@ void app_main(void)
         esp_log_level_set(LOG_TAGS[i], DEBUG_MESSAGES ? ESP_LOG_DEBUG : ESP_LOG_INFO);
     }
     display_init();      /* On core 0: the panel interrupt then runs on core 0. */
+    calib_init();
     dashboard_create();
     touch_init();
     infomenu_init();

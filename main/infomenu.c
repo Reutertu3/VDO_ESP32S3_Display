@@ -1,15 +1,19 @@
 /*
- * Information menu.
+ * Menu with two pages: "Information" and "Colour".
  *
  * Touch and hold a dashboard screen for 1 s (TOUCH_LONG_PRESS_MS) to open the menu.
- * The menu shows the firmware, the display, the memory and the vehicle data link.
+ * - Information: the firmware, the display, the memory and the vehicle data link.
+ * - Colour: the colour calibration of the panel (calib.h). The panel shows each change at once.
+ *   "Close" saves the calibration.
  * While the menu is open, the dashboard is stopped: the needles and the GPS spinner do not move.
  * Thus LVGL draws only the menu. Push "Close" to go back.
  */
 #include "infomenu.h"
 
 #include <stdio.h>
+#include <string.h>
 
+#include "calib.h"
 #include "config.h"
 #include "dashboard.h"
 #include "display.h"
@@ -31,10 +35,19 @@ static const char *TAG = "infomenu";
 #define COLOR_KEY        lv_color_hex(0x9a9a9a)
 #define COLOR_ACCENT     lv_color_hex(0xff6700)
 #define COLOR_BUTTON_TEXT lv_color_hex(0x131313)
+#define COLOR_RAISED     lv_color_hex(0x4a4a4a)
 
 static lv_obj_t *s_panel;
+static lv_obj_t *s_title;
+static lv_obj_t *s_page_info;
+static lv_obj_t *s_page_colour;
+static lv_obj_t *s_tab_info;
+static lv_obj_t *s_tab_colour;
 static lv_obj_t *s_values;
+static lv_obj_t *s_calib_label[CALIB_COUNT];
+static lv_obj_t *s_calib_slider[CALIB_COUNT];
 static lv_timer_t *s_timer;
+static calib_t s_calib_at_open;
 
 static const char KEYS[] =
     "Firmware\n"
@@ -65,6 +78,9 @@ static void format_link(char *buf, size_t size, const serialdata_stats_t *st, in
 
 static void refresh(lv_timer_t *timer)
 {
+    if (lv_obj_has_flag(s_page_info, LV_OBJ_FLAG_HIDDEN)) {
+        return;
+    }
     const esp_app_desc_t *app = esp_app_get_description();
     int64_t now_us = esp_timer_get_time();
     uint32_t up_s = (uint32_t)(now_us / 1000000);
@@ -105,23 +121,170 @@ static void refresh(lv_timer_t *timer)
     lv_label_set_text_static(s_values, text);
 }
 
-static void on_close(lv_event_t *e)
-{
-    lv_timer_del(s_timer);
-    lv_obj_del_async(s_panel);   /* The button of this event is a child of the panel. */
-    s_panel = NULL;
-    dashboard_set_paused(false);
-    ESP_LOGD(TAG, "Closed");
-}
-
 static lv_obj_t *create_text(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_color_t color, const lv_font_t *font)
 {
     lv_obj_t *label = lv_label_create(parent);
     lv_obj_set_pos(label, x, y);
     lv_obj_set_style_text_color(label, color, LV_PART_MAIN);
     lv_obj_set_style_text_font(label, font, LV_PART_MAIN);
-    lv_obj_set_style_text_line_space(label, 6, LV_PART_MAIN);
+    lv_obj_set_style_text_line_space(label, 2, LV_PART_MAIN);
     return label;
+}
+
+static lv_obj_t *create_button(lv_obj_t *parent, lv_coord_t x, lv_coord_t w, const char *text, lv_event_cb_t cb)
+{
+    lv_obj_t *btn = lv_btn_create(parent);
+    lv_obj_set_pos(btn, x, 400);
+    lv_obj_set_size(btn, w, 60);
+    lv_obj_set_style_bg_color(btn, COLOR_ACCENT, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(btn, COLOR_TEXT, LV_PART_MAIN | LV_STATE_PRESSED);
+    lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *label = lv_label_create(btn);
+    lv_label_set_text_static(label, text);
+    lv_obj_center(label);
+    lv_obj_set_style_text_font(label, &ui_font_futura_heavy_18, LV_PART_MAIN);
+    lv_obj_set_style_text_color(label, COLOR_BUTTON_TEXT, LV_PART_MAIN);
+    return btn;
+}
+
+/* A page fills the panel between the title and the buttons. */
+static lv_obj_t *create_page(void)
+{
+    lv_obj_t *page = lv_obj_create(s_panel);
+    lv_obj_remove_style_all(page);
+    lv_obj_set_pos(page, 0, 74);
+    lv_obj_set_size(page, LCD_H_RES, 316);
+    lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    return page;
+}
+
+/* ---------------------------------------------------------------------------
+ * Colour page.
+ * ------------------------------------------------------------------------- */
+
+static void update_calib_labels(const calib_t *c)
+{
+    const uint8_t *v = &c->saturation;
+    for (int i = 0; i < CALIB_COUNT; i++) {
+        lv_label_set_text_fmt(s_calib_label[i], "%s  %u %%", calib_names[i], v[i]);
+    }
+}
+
+static void on_calib_slider(lv_event_t *e)
+{
+    calib_t c = calib_get();
+    uint8_t *v = &c.saturation;
+    for (int i = 0; i < CALIB_COUNT; i++) {
+        v[i] = (uint8_t)lv_slider_get_value(s_calib_slider[i]);
+    }
+    update_calib_labels(&c);
+    calib_apply(&c);
+}
+
+static void on_calib_reset(lv_event_t *e)
+{
+    calib_t c = CALIB_NEUTRAL;
+    for (int i = 0; i < CALIB_COUNT; i++) {
+        lv_slider_set_value(s_calib_slider[i], 100, LV_ANIM_OFF);
+    }
+    update_calib_labels(&c);
+    calib_apply(&c);
+}
+
+static void add_swatch(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h, uint32_t rgb)
+{
+    lv_obj_t *box = lv_obj_create(parent);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_pos(box, x, y);
+    lv_obj_set_size(box, w, h);
+    lv_obj_set_style_bg_color(box, lv_color_hex(rgb), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, LV_PART_MAIN);
+}
+
+static void build_colour_page(lv_obj_t *page)
+{
+    calib_t c = calib_get();
+    const uint8_t *v = &c.saturation;
+    for (int i = 0; i < CALIB_COUNT; i++) {
+        s_calib_label[i] = create_text(page, 30, i * 52, COLOR_KEY, &lv_font_montserrat_22);
+        lv_obj_t *sl = s_calib_slider[i] = lv_slider_create(page);
+        lv_obj_set_pos(sl, 40, i * 52 + 30);
+        lv_obj_set_size(sl, 360, 12);
+        lv_slider_set_range(sl, calib_min[i], calib_max[i]);
+        lv_slider_set_value(sl, v[i], LV_ANIM_OFF);
+        lv_obj_set_style_bg_color(sl, COLOR_RAISED, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(sl, COLOR_ACCENT, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(sl, COLOR_TEXT, LV_PART_KNOB);
+        /* A larger touch area: the slider is thin. */
+        lv_obj_set_ext_click_area(sl, 14);
+        lv_obj_add_event_cb(sl, on_calib_slider, LV_EVENT_VALUE_CHANGED, NULL);
+    }
+    update_calib_labels(&c);
+
+    /* Test picture. Grey must stay grey from black to white. */
+    lv_obj_t *hint = create_text(page, 450, 0, COLOR_KEY, &lv_font_montserrat_22);
+    lv_label_set_text_static(hint, "Test picture");
+    for (int i = 0; i < 16; i++) {
+        uint32_t g = (uint32_t)(i * 255 / 15);
+        add_swatch(page, 450 + i * 20, 36, 20, 60, g << 16 | g << 8 | g);
+    }
+    static const uint32_t COLOURS[] = { 0xff0000, 0x00ff00, 0x0000ff, 0x00ffff, 0xff00ff, 0xffff00, 0xffffff, 0x000000 };
+    for (int i = 0; i < 8; i++) {
+        add_swatch(page, 450 + i * 40, 110, 40, 60, COLOURS[i]);
+    }
+    /* The colours of the dashboard: dial, text and accent. The panel background is the screen colour. */
+    static const uint32_t DASH[] = { 0x363636, 0xeeeeee, 0xff6700 };
+    for (int i = 0; i < 3; i++) {
+        add_swatch(page, 450 + i * 107, 184, 106, 60, DASH[i]);
+    }
+    lv_obj_set_y(create_button(page, 450, 140, "Reset", on_calib_reset), 256);
+}
+
+/* ---------------------------------------------------------------------------
+ * Menu.
+ * ------------------------------------------------------------------------- */
+
+static void show_page(bool colour)
+{
+    if (colour) {
+        lv_obj_add_flag(s_page_info, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(s_page_colour, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_page_colour, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(s_page_info, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_label_set_text_static(s_title, colour ? "Colour" : "Information");
+    lv_obj_t *active = colour ? s_tab_colour : s_tab_info;
+    lv_obj_t *inactive = colour ? s_tab_info : s_tab_colour;
+    lv_obj_set_style_bg_color(active, COLOR_ACCENT, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(lv_obj_get_child(active, 0), COLOR_BUTTON_TEXT, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(inactive, COLOR_RAISED, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(lv_obj_get_child(inactive, 0), COLOR_TEXT, LV_PART_MAIN);
+    refresh(NULL);
+}
+
+static void on_tab_info(lv_event_t *e)
+{
+    show_page(false);
+}
+
+static void on_tab_colour(lv_event_t *e)
+{
+    show_page(true);
+}
+
+static void on_close(lv_event_t *e)
+{
+    calib_t c = calib_get();
+    if (memcmp(&c, &s_calib_at_open, sizeof(c)) != 0) {
+        calib_save();
+    }
+    lv_timer_del(s_timer);
+    lv_obj_del_async(s_panel);   /* The button of this event is a child of the panel. */
+    s_panel = NULL;
+    dashboard_set_paused(false);
+    ESP_LOGD(TAG, "Closed");
 }
 
 void infomenu_open(void)
@@ -131,6 +294,7 @@ void infomenu_open(void)
     }
     ESP_LOGD(TAG, "Opened");
     dashboard_set_paused(true);
+    s_calib_at_open = calib_get();
 
     /* An opaque panel on the top layer. It covers the screen and takes all touches. */
     s_panel = lv_obj_create(lv_layer_top());
@@ -141,27 +305,27 @@ void infomenu_open(void)
     lv_obj_add_flag(s_panel, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(s_panel, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *title = create_text(s_panel, 30, 22, COLOR_ACCENT, &ui_font_futura_heavy_26);
-    lv_label_set_text_static(title, "Information");
+    s_title = create_text(s_panel, 30, 22, COLOR_ACCENT, &ui_font_futura_heavy_26);
 
-    lv_obj_t *keys = create_text(s_panel, 30, 74, COLOR_KEY, &lv_font_montserrat_22);
+    s_page_info = create_page();
+    lv_obj_t *keys = create_text(s_page_info, 30, 0, COLOR_KEY, &lv_font_montserrat_22);
     lv_label_set_text_static(keys, KEYS);
-    s_values = create_text(s_panel, 250, 74, COLOR_TEXT, &lv_font_montserrat_22);
+    s_values = create_text(s_page_info, 250, 0, COLOR_TEXT, &lv_font_montserrat_22);
 
-    lv_obj_t *btn = lv_btn_create(s_panel);
-    lv_obj_set_pos(btn, 660, 400);
-    lv_obj_set_size(btn, 110, 60);
-    lv_obj_set_style_bg_color(btn, COLOR_ACCENT, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_color(btn, COLOR_TEXT, LV_PART_MAIN | LV_STATE_PRESSED);
-    lv_obj_add_event_cb(btn, on_close, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *label = lv_label_create(btn);
-    lv_label_set_text_static(label, "Close");
-    lv_obj_center(label);
-    lv_obj_set_style_text_font(label, &ui_font_futura_heavy_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(label, COLOR_BUTTON_TEXT, LV_PART_MAIN);
+    s_page_colour = create_page();
+    build_colour_page(s_page_colour);
 
-    refresh(NULL);
+    s_tab_info = create_button(s_panel, 30, 140, "Information", on_tab_info);
+    s_tab_colour = create_button(s_panel, 190, 140, "Colour", on_tab_colour);
+    create_button(s_panel, 660, 110, "Close", on_close);
+
+    show_page(false);
     s_timer = lv_timer_create(refresh, REFRESH_MS, NULL);
+}
+
+void infomenu_show_colour(void)
+{
+    show_page(true);
 }
 
 static void on_long_press(lv_event_t *e)

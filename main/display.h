@@ -28,4 +28,8 @@ int64_t display_flush_wait_us(void);
  * The cause is too little PSRAM bandwidth for the bounce buffer (refer to LCD_PIXEL_CLOCK_HZ). */
 uint32_t display_lost_frames(void);
 
+/* Convert each drawn pixel through lut (65 536 RGB565 colours, refer to calib.h).
+ * NULL: no conversion. The display draws all again. Call this from the UI task only. */
+void display_set_lut(const uint16_t *lut);
+
 #endif /* DISPLAY_H */

@@ -65,7 +65,8 @@ The vehicle data comes in as ASCII lines on a UART. Refer to [INTERFACE.md](INTE
 - 🧵 **Two cores.** Core 1 runs only the UI. Core 0 runs the UART, the touch and the display interrupt.
 - 🛡️ **Safe input.** The UART parser rejects bad numbers, values out of range and lines with a wrong checksum.
 - 🚀 **Two builds.** A normal build, and an experimental build with PSRAM at 120 MHz (30 % shorter render time).
-- ℹ️ **Information menu.** Touch and hold the screen (not a button) for 1 s. The menu shows the firmware, the display and the vehicle data link.
+- ℹ️ **Menu.** Touch and hold the screen (not a button) for 1 s. The menu shows the firmware, the display and the vehicle data link.
+- 🎨 **Colour calibration.** Saturation, contrast, gamma and the gain of each colour channel, with a test picture. The panel shows each change at once.
 - 🔍 **Debug messages.** One switch enables the frame rate, the render time and the lost frames on the USB-C log.
 
 > [!NOTE]
@@ -83,12 +84,23 @@ The screenshots come from the real firmware code. The tool [`tools/screenshots/b
 | <img src="docs/images/screen_main.png" alt="Main screen" width="400"> | <img src="docs/images/screen_main_gps_wait.png" alt="Main screen without GPS fix" width="400"> |
 | Speedometer. Push **Monitor** to open the secondary screen. | Without a GPS fix, a spinner and the text "Warten auf Satelliten..." show. |
 
-| Secondary screen | Information menu |
-|:----------------:|:----------------:|
-| <img src="docs/images/screen_secondary.png" alt="Secondary screen" width="400"> | <img src="docs/images/screen_info.png" alt="Information menu" width="400"> |
-| Coolant temperature, battery voltage and oil temperature. Push **Main** to go back. | Touch and hold a screen (not a button) for 1 s. Push **Close** to go back. |
+| Secondary screen |
+|:----------------:|
+| <img src="docs/images/screen_secondary.png" alt="Secondary screen" width="400"> |
+| Coolant temperature, battery voltage and oil temperature. Push **Main** to go back. |
 
-The information menu shows:
+### 2.1 Menu
+
+Touch and hold a screen (not a button) for 1 s to open the menu. The menu has two pages.
+Push **Information** or **Colour** to change the page. Push **Close** to go back to the dashboard.
+
+| Information | Colour |
+|:-----------:|:------:|
+| <img src="docs/images/screen_info.png" alt="Information page" width="400"> | <img src="docs/images/screen_colour.png" alt="Colour page" width="400"> |
+
+While the menu is open, the dashboard stops: the needles and the GPS spinner do not move. LVGL then draws only the menu.
+
+The **Information** page shows these items. It updates them two times per second.
 
 | Item | Content |
 |:-----|:--------|
@@ -102,8 +114,24 @@ The information menu shows:
 | Lines | Accepted and rejected UART lines since the start |
 | Speed … Battery | The last valid values (refer to [INTERFACE.md](INTERFACE.md)) |
 
-While the menu is open, the dashboard stops: the needles and the GPS spinner do not move. LVGL then draws only the menu.
-The menu updates its values two times per second.
+The **Colour** page calibrates the colours of the panel. Each panel drifts in its own way, for example to green.
+
+| Value | Range | Function |
+|:------|:-----:|:---------|
+| Saturation | 0 … 200 % | 0 % is grey. More than 100 % gives stronger colours. |
+| Contrast | 50 … 150 % | Contrast about the middle grey |
+| Gamma | 50 … 200 % | The exponent in percent. More is darker in the mid tones. |
+| Red, Green, Blue | 50 … 150 % | The gain of each channel. Use them to remove a colour tint. |
+
+1. Open the menu. Push **Colour**.
+2. Move a slider. The panel shows the change at once.
+3. Look at the test picture. Make sure that the grey ramp stays grey from black to white.
+4. To go back to 100 % for all values, push **Reset**.
+5. Push **Close**. The firmware saves the values in NVS. They stay after a restart.
+
+The firmware converts each drawn pixel through a table of all 65 536 RGB565 colours (128 KB in internal RAM).
+The model is the same as in DoorMoji. At 100 % for all values, the firmware does not convert: there is no cost.
+With a calibration, the render time increases by approximately 1.5 ms for each frame.
 
 ```mermaid
 stateDiagram-v2
@@ -115,7 +143,11 @@ stateDiagram-v2
     Secondary --> Info: Hold 1 s
     Info --> Main: Push "Close" (opened on Main)
     Info --> Secondary: Push "Close" (opened on Secondary)
-    Info: Information menu (dashboard stopped)
+    Info: Menu, Information page (dashboard stopped)
+    Colour: Menu, Colour page (dashboard stopped)
+    Info --> Colour: Push "Colour"
+    Colour --> Info: Push "Information"
+    Colour --> Main: Push "Close" (save)
     state Main {
         direction LR
         NoFix: No GPS fix (spinner)
@@ -276,9 +308,10 @@ The panel refresh rate is the maximum frame rate:
 
 ```text
 refresh rate = PCLK / ((800 + HBP + HFP + HPW) × (480 + VBP + VFP + VPW))
-             = 18 MHz / ((800 + 40 + 20 + 4) × (480 + 8 + 8 + 4))
-             = 18 MHz / (864 × 500)
-             = 41.7 Hz (one frame each 24 ms)
+             = PCLK / ((800 + 40 + 20 + 4) × (480 + 8 + 8 + 4))
+             = PCLK / (864 × 500)
+             = 41.7 Hz at 18 MHz (normal build, one frame each 24 ms)
+             = 46.3 Hz at 20 MHz (-120MHz_ex build, one frame each 21.6 ms)
 ```
 
 The panel and LVGL use the same PSRAM. The panel reads 768 KB in each frame. LVGL reads and writes the changed areas.
@@ -299,7 +332,7 @@ The panel settings are the same as in [DoorMoji](https://github.com/Reutertu3/Do
 
 | Setting | Value | Why |
 |:--------|:------|:----|
-| Pixel clock | 18 MHz | The panel reads less data each second. More PSRAM bandwidth stays free for LVGL. |
+| Pixel clock | 18 MHz (`-120MHz_ex`: 20 MHz) | The panel reads less data each second. More PSRAM bandwidth stays free for LVGL. PSRAM at 120 MHz has more bandwidth. |
 | Horizontal porches | back 40, front 20 | Longer line blanking: more time for the DMA between two lines. |
 | Bounce buffer | 10 lines | Short interrupts on core 0 |
 | `CONFIG_LCD_RGB_RESTART_IN_VSYNC` | not set | With this option, the driver restarts the DMA at each VSYNC. A late VSYNC interrupt then shifts the image. Without it, the driver restarts the DMA only after a desync. |
@@ -320,7 +353,7 @@ Thus look at the panel after each change of the panel settings.
 
 | Parameter | Data sheet | Firmware | Result |
 |:----------|:-----------|:---------|:------:|
-| Pixel clock | 23 … 27 MHz (typical 25) | 18 MHz | ⚠️ Below the range. The panel shows a correct image (test on the board, also in DoorMoji). |
+| Pixel clock | 23 … 27 MHz (typical 25) | 18 MHz, `-120MHz_ex`: 20 MHz | ⚠️ Below the range. The panel shows a correct image (test on the board, also in DoorMoji). |
 | Horizontal period | typical 816, maximum 896 PCLK | 864 PCLK | ✅ |
 | Vertical period | typical 496, maximum 504 lines | 500 lines | ✅ |
 | HSYNC, VSYNC polarity | active low | active low | ✅ |
@@ -341,22 +374,26 @@ Each release has two builds. The source code is the same. The file [`sdkconfig.p
 | Version in the log and the menu | `1.1.0` | `1.1.0-120MHz_ex` |
 | PSRAM clock | 80 MHz | 120 MHz (experimental in ESP-IDF) |
 | Flash clock | 80 MHz | 120 MHz (above the 104 MHz rating) |
-| Panel refresh rate | 41.7 Hz | 41.7 Hz |
+| Pixel clock | 18 MHz | 20 MHz (test) |
+| Panel refresh rate | 41.7 Hz | 46.3 Hz |
 | Use | **Operation in the vehicle** | Tests, stable temperature |
 
 ### 6.1 Measurements
 
 Measured on the board in demo mode, 60 s, ESP-IDF v6.2-beta1, `DEBUG_MESSAGES` 1:
 
-| Measurement | Normal build | `-120MHz_ex` build |
+| Measurement | Normal build (18 MHz) | `-120MHz_ex` build (20 MHz) |
 |:------------|-------------:|-------------------:|
-| Render time, average | 6.7 to 9.2 ms | 4.9 to 6.9 ms |
-| Render time, maximum (after start) | 14.0 ms | 11.0 ms |
+| Render time, average | 6.7 to 9.2 ms | 4.7 to 6.9 ms |
+| Render time, average, with a colour calibration | – | 6.1 to 7.9 ms |
+| Render time, maximum (after start) | 14.0 ms | 11.1 ms |
 | Lost panel frames | 0 | 0 |
-| Frame rate with moving needles | 41.7 FPS | 41.7 FPS |
+| Frame rate with moving needles | 41.7 FPS | 46.3 FPS |
 
-The render time must stay below one panel frame (24 ms). The `-120MHz_ex` build has more margin.
-Both builds use the same panel settings (refer to [5.3](#53-frame-rate-and-psram-bandwidth)).
+The render time must stay below one panel frame (24 ms at 18 MHz, 21.6 ms at 20 MHz).
+
+> [!NOTE]
+> 20 MHz in the `-120MHz_ex` build is a test. If the image tears, set 18 MHz in [`main/config.h`](main/config.h).
 
 ### 6.2 Why the 120 MHz build is experimental
 
@@ -382,7 +419,7 @@ The workflow [`.github/workflows/firmware.yml`](.github/workflows/firmware.yml) 
 
 ```mermaid
 flowchart LR
-    push["Push, pull request<br/>or tag v*"] --> test["host-test<br/>UART parser test"]
+    push["Push, pull request<br/>or tag v*"] --> test["host-test<br/>parser and colour table tests"]
     test --> b1["firmware<br/>normal build"]
     test --> b2["firmware<br/>-120MHz_ex build"]
     b1 --> art["Build artifacts<br/>(zip)"]
@@ -394,7 +431,7 @@ flowchart LR
 
 | Job | Function |
 |:----|:---------|
-| `host-test` | Compiles and runs [`test/test_serialdata.c`](test/test_serialdata.c) with gcc. |
+| `host-test` | Compiles and runs [`test/test_serialdata.c`](test/test_serialdata.c) and [`test/test_calib.c`](test/test_calib.c) with gcc. |
 | `firmware` | Builds the two builds in the container `espressif/idf:v6.2-beta1`. A compiler warning in `main/` stops the job. |
 | `release` | Only for a tag `v*`. Makes a GitHub release with the two zip files and the section of the version from [CHANGELOG.md](CHANGELOG.md). |
 
@@ -471,12 +508,12 @@ The debug messages show:
 - Screen changes.
 - Each 5 seconds: the render time and the lost panel frames, for example
   `main: Render time: average 7.50 ms, maximum 12.60 ms. Lost panel frames: 0`.
-- Opening and closing of the information menu.
+- Opening and closing of the menu, and the saved colour calibration.
 
 The render time is the LVGL time for one frame, without the wait for the panel.
-It must stay below one panel frame (24 ms at 41.7 Hz).
+It must stay below one panel frame (24 ms at 18 MHz, 21.6 ms at 20 MHz).
 The number of lost panel frames must not increase.
-The information menu also shows the lost panel frames and the vehicle data link, without a new build.
+The Information page of the menu also shows the lost panel frames and the vehicle data link, without a new build.
 
 1. Open [`main/config.h`](main/config.h).
 2. Set `DEBUG_MESSAGES` to `1`.
@@ -487,7 +524,7 @@ The information menu also shows the lost panel frames and the vehicle data link,
    idf.py -p /dev/ttyUSB0 monitor
    ```
 
-### 8.5 Test the UART parser on a PC
+### 8.5 Test the UART parser and the colour table on a PC
 
 > [!NOTE]
 > Do not activate ESP-IDF in the terminal for this procedure. The ESP-IDF tools replace the PC assembler.
@@ -500,6 +537,12 @@ The information menu also shows the lost panel frames and the vehicle data link,
      && /tmp/test_serialdata
    ```
 3. Make sure that the output is `test_serialdata: all checks passed`.
+4. Compile and run the colour table test:
+   ```sh
+   gcc -std=c11 -Wall -Wextra -DCALIB_HOST_TEST -Imain test/test_calib.c main/calib.c -lm \
+       -o /tmp/test_calib && /tmp/test_calib
+   ```
+5. Make sure that the output is `test_calib: all checks passed`.
 
 ### 8.6 Make the screenshots
 
@@ -546,13 +589,13 @@ All tuning values are in [`main/config.h`](main/config.h).
 
 | Value | Default | Function |
 |:------|:--------|:---------|
-| `LCD_PIXEL_CLOCK_HZ` | 18 MHz | Pixel clock. It sets the refresh rate. Refer to [5.3](#53-frame-rate-and-psram-bandwidth) before you change it. |
+| `LCD_PIXEL_CLOCK_HZ` | 18 MHz, `-120MHz_ex`: 20 MHz | Pixel clock. It sets the refresh rate. Refer to [5.3](#53-frame-rate-and-psram-bandwidth) before you change it. |
 | `LCD_HSYNC_*` | back 40, front 20, pulse 4 | Horizontal panel timing (refer to [5.4](#54-panel-timing-against-the-st7262-data-sheet)). |
 | `LCD_VSYNC_*` | back 8, front 8, pulse 4 | Vertical panel timing |
 | `LCD_BOUNCE_BUFFER_LINES` | 10 | Bounce buffer height. Do not set `0`. |
 | `NEEDLE_SMOOTHING_S` | 0.12 s | Needle filter time constant. A larger value gives a slower needle. |
 | `TOUCH_POLL_MS` | 15 ms | Touch read interval. |
-| `TOUCH_LONG_PRESS_MS` | 1000 ms | Touch hold time that opens the information menu. |
+| `TOUCH_LONG_PRESS_MS` | 1000 ms | Touch hold time that opens the menu. |
 | `SERIAL_UART_NUM`, `SERIAL_BAUD_RATE` | 1, 115200 | Vehicle data UART. |
 | `SERIAL_PIN_RX`, `SERIAL_PIN_TX` | 17, −1 | Vehicle data pins. −1 = no pin. |
 | `SERIAL_DEMO_MODE` | 1 | `1` makes test data. `0` reads the UART. |
@@ -565,7 +608,8 @@ All tuning values are in [`main/config.h`](main/config.h).
 | Problem | Possible cause | Corrective action |
 |:--------|:---------------|:------------------|
 | The image tears or shows a horizontal shift for one frame. | The PSRAM bandwidth is too low for the pixel clock. | Make sure that the panel settings agree with [5.3](#53-frame-rate-and-psram-bandwidth). Decrease `LCD_PIXEL_CLOCK_HZ` in steps of 1 MHz. Look at the panel after each step. |
-| The needles do not move. | The information menu is open, or no data comes in. | Push **Close**. Then touch and hold the screen for 1 s and read "Vehicle data" in the menu. |
+| The colours are wrong, or the image has a colour tint. | The panel drifts, or the calibration is wrong. | Open the menu, push **Colour**, and adjust the values. Push **Reset** for the original colours. |
+| The needles do not move. | The menu is open, or no data comes in. | Push **Close**. Then touch and hold the screen for 1 s and read "Vehicle data" in the menu. |
 | The `-120MHz_ex` build crashes or restarts. | The temperature changed after the start. | Use the normal build. |
 | The display stays dark. | The backlight level is wrong. | Change `LCD_BK_LIGHT_ON_LEVEL`. |
 | The needles do not move with vehicle data. | No valid data comes in. | Refer to [INTERFACE.md, 10](INTERFACE.md#10-diagnosis). |
@@ -588,10 +632,12 @@ All tuning values are in [`main/config.h`](main/config.h).
 │   ├── dashboard.c/.h      Screens, static layer, needles
 │   ├── serialdata.c/.h     UART task, line parser, shared vehicle data
 │   ├── touch.c/.h          GT911 driver and LVGL input device
-│   ├── infomenu.c/.h       Information menu (touch and hold)
+│   ├── infomenu.c/.h       Menu: Information and Colour pages (touch and hold)
+│   ├── calib.c/.h          Colour calibration: table, NVS storage
 │   └── ui/                 Fonts and icons from EEZ Studio
 ├── test/
-│   └── test_serialdata.c   PC test for the UART parser
+│   ├── test_serialdata.c   PC test for the UART parser
+│   └── test_calib.c        PC test for the colour table
 ├── tools/screenshots/      PC tool that makes the screenshots
 ├── docs/images/            Screenshots
 ├── Doc/                    Board schematic, pin table (data sheets: local only)

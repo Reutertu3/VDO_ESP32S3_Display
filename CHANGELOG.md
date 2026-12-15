@@ -10,13 +10,16 @@ The text follows ASD-STE100 (Simplified Technical English).
   version, the ESP-IDF version, the display and PSRAM settings, the free memory, the uptime, the lost
   panel frames, the state of the vehicle data link and the last values. While the menu is open, the
   needles and the GPS spinner stop. Push **Close** to go back.
+- **Colour calibration** (menu, page **Colour**): saturation, contrast, gamma and the gain of red, green
+  and blue, with a test picture. The panel shows each change at once. **Close** saves the values in NVS.
+  The model is the same as in DoorMoji. At 100 % for all values, there is no cost.
 
 ### Fixed
 
 - **Image tears.** 1.0.0 still tore on the board. The panel settings are now the same as in DoorMoji,
   which runs on the same board with no tearing: pixel clock 18 MHz, horizontal porches 40 and 20,
   bounce buffer 10 lines, no DMA restart at each VSYNC (`CONFIG_LCD_RGB_RESTART_IN_VSYNC` not set).
-  The panel refresh rate is 41.7 Hz in the two builds.
+  The normal build runs at 41.7 Hz. The `-120MHz_ex` build tests 20 MHz (46.3 Hz).
 
 ## 1.0.0 (2026-12-14)
 

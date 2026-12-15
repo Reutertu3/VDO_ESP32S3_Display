@@ -35,7 +35,8 @@ static SemaphoreHandle_t s_frame_sem;   /* Given by the panel interrupt at each 
 static volatile uint32_t s_frame_count;
 static volatile int64_t s_flush_wait_us;  /* Total time that the flush waited for the panel. */
 static int64_t s_signal_start_us;         /* Time when the panel signals started. */
-static volatile uint32_t s_lost_frames;   /* Panel frames that the bounce buffer did not complete. */
+static volatile uint32_t s_lost_frames;
+static const uint16_t *s_lut;             /* Colour table of the calibration. NULL = no conversion. */   /* Panel frames that the bounce buffer did not complete. */
 
 /* Panel interrupt: the panel started a new frame. The old frame buffer is now free. */
 static bool IRAM_ATTR on_frame_start(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t *event, void *ctx)
@@ -55,8 +56,29 @@ static bool IRAM_ATTR on_frame_start(esp_lcd_panel_handle_t panel, const esp_lcd
     return task_woken == pdTRUE;
 }
 
+/* Convert one drawn area of the frame buffer through the colour table.
+ * In direct mode, LVGL draws each area completely again (from the static layer, which has the
+ * original colours) before it calls the flush. The areas that LVGL copies from the other buffer
+ * are already converted. Thus each pixel is converted one time. */
+static void convert_area(const lv_area_t *area, lv_color_t *fb)
+{
+    uint16_t *base = (uint16_t *)fb;
+    const uint16_t *lut = s_lut;
+    int w = lv_area_get_width(area);
+    for (lv_coord_t y = area->y1; y <= area->y2; y++) {
+        uint16_t *p = base + (size_t)y * LCD_H_RES + area->x1;
+        for (int x = 0; x < w; x++) {
+            p[x] = lut[p[x]];
+        }
+    }
+}
+
 static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_map)
 {
+    if (s_lut != NULL) {
+        /* In direct mode, "area" is the full display. The area that LVGL drew is the clip area. */
+        convert_area(drv->draw_ctx->clip_area, color_map);
+    }
     /* In direct mode, LVGL already drew into the frame buffer. Only the last flush of a
      * frame must do work: show the buffer. */
     if (lv_disp_flush_is_last(drv)) {
@@ -93,6 +115,13 @@ uint32_t display_frame_count(void)
 int64_t display_flush_wait_us(void)
 {
     return s_flush_wait_us;
+}
+
+void display_set_lut(const uint16_t *lut)
+{
+    s_lut = lut;
+    /* The frame buffers keep the old colours. Thus draw the full display again. */
+    lv_obj_invalidate(lv_scr_act());
 }
 
 uint32_t display_lost_frames(void)

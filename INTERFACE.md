@@ -294,7 +294,7 @@ for speed in range(0, 111):
 ## 10 Diagnosis
 
 To see the link state without a new build, touch and hold the screen for 1 s.
-The information menu shows "Vehicle data" and the number of accepted and rejected lines:
+The Information page of the menu shows "Vehicle data" and the number of accepted and rejected lines:
 
 | Menu text | Meaning |
 |:----------|:--------|

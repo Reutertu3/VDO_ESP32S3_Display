@@ -33,6 +33,10 @@ jobs:
           gcc -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -DSERIALDATA_HOST_TEST \
               -Imain test/test_serialdata.c main/serialdata.c -lm -o test_serialdata
           ./test_serialdata
+      - name: Colour table test
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -DCALIB_HOST_TEST -Imain test/test_calib.c main/calib.c -lm -o test_calib
+          ./test_calib
 
   firmware:
     needs: host-test
