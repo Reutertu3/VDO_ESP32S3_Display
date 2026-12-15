@@ -374,7 +374,7 @@ Each release has two builds. The source code is the same. The file [`sdkconfig.p
 | Version in the log and the menu | `1.1.0` | `1.1.0-120MHz_ex` |
 | PSRAM clock | 80 MHz | 120 MHz (experimental in ESP-IDF) |
 | Flash clock | 80 MHz | 120 MHz (above the 104 MHz rating) |
-| Pixel clock | 18 MHz | 20 MHz (test) |
+| Pixel clock | 18 MHz | 20 MHz |
 | Panel refresh rate | 41.7 Hz | 46.3 Hz |
 | Use | **Operation in the vehicle** | Tests, stable temperature |
 
@@ -393,7 +393,7 @@ Measured on the board in demo mode, 60 s, ESP-IDF v6.2-beta1, `DEBUG_MESSAGES` 1
 The render time must stay below one panel frame (24 ms at 18 MHz, 21.6 ms at 20 MHz).
 
 > [!NOTE]
-> 20 MHz in the `-120MHz_ex` build is a test. If the image tears, set 18 MHz in [`main/config.h`](main/config.h).
+> 20 MHz in the `-120MHz_ex` build was checked on the board: the image is clean. If the image tears on another board, set 18 MHz in [`main/config.h`](main/config.h).
 
 ### 6.2 Why the 120 MHz build is experimental
 

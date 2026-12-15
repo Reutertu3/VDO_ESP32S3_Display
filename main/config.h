@@ -24,7 +24,7 @@
  * tore on the board.
  * The ST7262 data sheet gives PCLK 23 ... 27 MHz. 18 MHz is below this range, but the panel
  * shows a correct image (test on the board, also in DoorMoji).
- * PSRAM at 120 MHz has more bandwidth. Thus the -120MHz_ex build tries 20 MHz.
+ * PSRAM at 120 MHz has more bandwidth. Thus the -120MHz_ex build uses 20 MHz (checked on the board).
  * If the image drifts, flickers or tears, decrease LCD_PIXEL_CLOCK_HZ.
  * ------------------------------------------------------------------------- */
 #if CONFIG_SPIRAM_SPEED >= 120

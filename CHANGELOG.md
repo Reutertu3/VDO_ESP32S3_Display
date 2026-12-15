@@ -19,7 +19,7 @@ The text follows ASD-STE100 (Simplified Technical English).
 - **Image tears.** 1.0.0 still tore on the board. The panel settings are now the same as in DoorMoji,
   which runs on the same board with no tearing: pixel clock 18 MHz, horizontal porches 40 and 20,
   bounce buffer 10 lines, no DMA restart at each VSYNC (`CONFIG_LCD_RGB_RESTART_IN_VSYNC` not set).
-  The normal build runs at 41.7 Hz. The `-120MHz_ex` build tests 20 MHz (46.3 Hz).
+  The normal build runs at 41.7 Hz. The `-120MHz_ex` build runs at 20 MHz (46.3 Hz).
 
 ## 1.0.0 (2026-12-14)
 
